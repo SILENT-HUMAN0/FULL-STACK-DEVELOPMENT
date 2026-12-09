@@ -6,6 +6,7 @@ use App\Models\Course;
 use App\Models\Student;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class Workshop5Test extends TestCase
@@ -25,6 +26,16 @@ class Workshop5Test extends TestCase
         $response->assertJsonCount(1);
         $response->assertJsonFragment(['name' => 'Laravel Basics']);
         $response->assertJsonMissing(['name' => 'Laravel Advanced']);
+    }
+
+    public function test_course_search_returns_no_matches_as_an_empty_list(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->getJson('/courses/search?search=not-found');
+
+        $response->assertOk();
+        $response->assertExactJson([]);
     }
 
     public function test_admin_can_search_all_courses(): void
@@ -55,6 +66,23 @@ class Workshop5Test extends TestCase
         $response->assertJsonPath('current_page', 1);
         $response->assertJsonPath('last_page', 1);
         $response->assertJsonCount(1, 'students');
+    }
+
+    public function test_student_index_does_not_query_student_records(): void
+    {
+        $user = User::factory()->create();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $response = $this->actingAs($user)->get('/students');
+        $studentQueries = array_filter(
+            DB::getQueryLog(),
+            fn (array $query): bool => str_contains(strtolower($query['query']), 'students')
+        );
+        DB::disableQueryLog();
+
+        $response->assertOk();
+        $this->assertSame([], array_values($studentQueries));
     }
 
     public function test_guest_cannot_access_course_search(): void

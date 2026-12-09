@@ -1,0 +1,76 @@
+<x-layout>
+    <div class="flex justify-between mb-4">
+        <h1 class="text-2xl font-bold">Courses</h1>
+        <a href="{{ route('courses.create') }}" class="bg-blue-600 text-white px-3 py-1 rounded">Create Course</a>
+    </div>
+    <div class="mb-4">
+        <label for="course-search" class="block mb-1">Search Courses</label>
+        <input type="search" id="course-search" placeholder="Search by course name..." class="border w-full p-2">
+    </div>
+    <table class="w-full bg-white">
+        <thead><tr><th>ID</th><th>Name</th><th>Duration</th><th>Fee</th><th>Difficulty</th><th>Actions</th></tr></thead>
+        <tbody id="course-results">
+        @forelse($courses as $course)
+            <tr>
+                <td>{{ $course->id }}</td><td>{{ $course->name }}</td><td>{{ $course->duration }}</td>
+                <td>Rs. {{ number_format((float) $course->fee, 2) }}</td><td>{{ $course->difficulty }}</td>
+                <td>
+                    <a href="{{ route('courses.show', $course) }}">View</a>
+                    <a href="{{ route('courses.edit', $course) }}">Edit</a>
+                    <form action="{{ route('courses.destroy', $course) }}" method="POST" class="inline" onsubmit="return confirm('Are you sure?')">
+                        @csrf @method('DELETE') <button type="submit" class="text-red-600">Delete</button>
+                    </form>
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="6">No courses found.</td></tr>
+        @endforelse
+        </tbody>
+    </table>
+    <script>
+    const searchInput = document.querySelector('#course-search');
+    const courseResults = document.querySelector('#course-results');
+    let searchTimeout;
+    let courseController = null;
+
+    async function searchCourses(search) {
+        if (courseController) courseController.abort();
+        courseController = new AbortController();
+        const params = new URLSearchParams({ search });
+        try {
+            const response = await fetch(`{{ route('courses.search') }}?${params}`, { signal: courseController.signal });
+            if (!response.ok) throw new Error(`Search failed (${response.status})`);
+            const courses = await response.json();
+            courseResults.innerHTML = courses.length
+                ? courses.map(buildTableRow).join('')
+                : '<tr><td colspan="6">No courses found.</td></tr>';
+        } catch (error) {
+            if (error.name !== 'AbortError') {
+                courseResults.innerHTML = '<tr><td colspan="6">Unable to load courses. Please try again.</td></tr>';
+            }
+        }
+    }
+
+    searchInput.addEventListener('input', function () {
+        clearTimeout(searchTimeout);
+        searchTimeout = setTimeout(() => searchCourses(this.value), 300);
+    });
+
+    function buildTableRow(course) {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content');
+        return `<tr>
+            <td>${course.id}</td><td>${course.name}</td><td>${course.duration}</td>
+            <td>Rs. ${Number(course.fee).toFixed(2)}</td><td>${course.difficulty}</td>
+            <td>
+                <a href="/courses/${course.id}">View</a>
+                <a href="/courses/${course.id}/edit">Edit</a>
+                <form action="/courses/${course.id}" method="POST" class="inline" onsubmit="return confirm('Are you sure you want to delete this record?')">
+                    <input type="hidden" name="_token" value="${csrfToken}" autocomplete="off">
+                    <input type="hidden" name="_method" value="DELETE">
+                    <button type="submit" class="text-red-600">Delete</button>
+                </form>
+            </td>
+        </tr>`;
+    }
+    </script>
+</x-layout>

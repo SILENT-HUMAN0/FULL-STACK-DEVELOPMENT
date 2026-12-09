@@ -62,4 +62,52 @@ class Workshop5Test extends TestCase
         $this->getJson('/courses/search?search=Laravel')
             ->assertUnauthorized();
     }
+
+    public function test_student_search_returns_no_results_payload(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->getJson('/students/data?search=does-not-exist&page=1');
+
+        $response->assertOk();
+        $response->assertJsonCount(0, 'students');
+        $response->assertJsonPath('current_page', 1);
+        $response->assertJsonPath('last_page', 1);
+    }
+
+    public function test_student_pagination_returns_the_last_page(): void
+    {
+        $user = User::factory()->create();
+
+        for ($i = 1; $i <= 15; $i++) {
+            Student::create([
+                'name' => "Student {$i}",
+                'email' => "student{$i}@example.com",
+                'phone' => "98000000{$i}",
+            ]);
+        }
+
+        $response = $this->actingAs($user)->getJson('/students/data?page=2');
+
+        $response->assertOk();
+        $response->assertJsonPath('current_page', 2);
+        $response->assertJsonPath('last_page', 2);
+        $response->assertJsonCount(5, 'students');
+    }
+
+    public function test_normal_user_cannot_view_another_users_course(): void
+    {
+        $owner = User::factory()->create(['role' => 'user']);
+        $other = User::factory()->create(['role' => 'user']);
+        $course = Course::create([
+            'name' => 'Private Laravel',
+            'duration' => '6 weeks',
+            'fee' => 5000,
+            'difficulty' => 'Beginner',
+            'user_id' => $owner->id,
+        ]);
+
+        $this->actingAs($other)->get("/courses/{$course->id}")
+            ->assertForbidden();
+    }
 }
